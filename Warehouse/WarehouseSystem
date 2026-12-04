@@ -1,0 +1,196 @@
+import java.util.LinkedList;
+import java.util.Scanner;
+import java.util.Random;
+// Warehouse System (Shared Memory)
+class Warehouse {  //ทุก Thread จะเข้ามาใช้ object นี้
+    private int bufferSize = 10; // ความจุคลัง
+    private int stock = 0;       // จำนวนสินค้าในคลัง
+    private int produced = 0; // ผลิตไปแล้วกี่ชิ้น
+    private int consumed = 0; // ถูกบริโภคไปแล้วกี่ชิ้น
+
+    public synchronized void produce() {  //ป้องกัน Race Condition
+    try {  //ถ้าคลังเต็ม (stock = 10)
+        while (stock == bufferSize) {  //เพื่อเช็กซ้ำหลังตื่นจาก wait()
+            System.out.println("[WAIT] " +
+                Thread.currentThread().getName() + " (warehouse full)");
+            wait(); //รอ
+        }
+        int before = stock; //เก็บค่า stock เดิม
+        stock++;  //เพิ่มสินค้าในคลัง
+        produced++;  //เพิ่มตัวนับว่าผลิตแล้วกี่ชิ้น
+
+        System.out.printf(  //แสดงผลการผลิต
+            "[PRODUCE] %-3s stock: %d -> %d | totalProduced: %d%n", //ใครผลิต/stockก่อนขหลัง/ทั้งหมด
+            Thread.currentThread().getName(),
+            before, stock, produced
+        );
+        notifyAll();  //เรียกConsumer ที่รอของ
+    } catch (InterruptedException e) {}
+}
+
+public synchronized void consume() {  //ป้องกันการดึงสินค้าพร้อมกันหลาย Thread
+    try {
+        while (stock == 0) {  //ถ้าคลังว่าง=ดึงไม่ได้
+            System.out.println("[WAIT ] " +  //Consumer รอจนกว่าจะมีสินค้า
+                Thread.currentThread().getName() + " (warehouse empty)");
+            wait();
+        }
+        int before = stock;
+        stock--;  //ดึงสินค้าออก 1 ชิ้น
+        consumed++;  //เพิ่มจำนวนที่ถูกบริโภค
+
+        System.out.printf(
+            "[CONSUME] %-3s stock: %d -> %d | totalConsumed: %d%n",
+            Thread.currentThread().getName(),
+            before, stock, consumed
+        );
+        notifyAll();  //เรียก Producer ที่อาจกำลังรอเพราะคลังเต็ม
+    } catch (InterruptedException e) {}
+}
+}
+// Producer Thread
+class Producer extends Thread { 
+    private Warehouse warehouse;  //เก็บ reference ไปยัง Shared Memory
+    private Random rand = new Random(); 
+    public Producer(Warehouse warehouse, String name) {
+        super(name);  //ส่งชื่อ
+        this.warehouse = warehouse; //แสดงผลว่าใครทำงาน
+    }
+    public void run() {  //โค้ดที่ Thread จะทำเมื่อ start()
+        while (true) {  //ผลิตสินค้า/ครั้ง
+            warehouse.produce();
+            try {
+                Thread.sleep(100 + rand.nextInt(1001)); //หน่วงเวลา0.5 วิให้เห็นการทำงานสลับกัน
+            } catch (InterruptedException e) {
+                interrupt();
+                break;  // // ออกจาก loop ถ้า thread ถูก interrupt
+            }
+        }
+    }
+}
+// Consumer Thread
+class Consumer extends Thread {
+    private Warehouse warehouse;
+    private Random rand = new Random(); 
+    public Consumer(Warehouse warehouse, String name) {
+        super(name);  ////ส่งชื่อ
+        this.warehouse = warehouse;  ////แสดงผลว่าใครทำงาน
+    }
+    public void run() {
+        while (true) { //Consumer แต่ละตัว ดึงสินค้า ครั้ง
+            warehouse.consume();
+            try {
+                Thread.sleep(100 + rand.nextInt(1001)); //หน่วงนานกว่าทำให้บางช่วงคลังเต็ม/ว่าง
+            } catch (InterruptedException e) {
+                interrupt();
+                break;  // // ออกจาก loop ถ้า thread ถูก interrupt
+            }
+        }
+    }
+}
+
+public class warehousesystem {
+    public static void main(String[] args) {  
+        Scanner sc = new Scanner(System.in);
+        // Shared Memory
+        Warehouse warehouse = new Warehouse();
+
+        // รับจำนวน Producer / Consumer
+        System.out.print("Enter number of Producers: ");
+        int pCount = sc.nextInt(); //รับค่าเก็บค่าในตัวแปร pCount
+
+        System.out.print("Enter number of Consumers: ");
+        int cCount = sc.nextInt();  //รับค่าเก็บค่าในตัวแปร cCount
+        // สร้าง Producer threads
+        LinkedList producers = new LinkedList();
+        for (int i = 0; i < pCount; i++) {  //วนลูปสร้าง Producer
+            Producer p = new Producer(warehouse, "P" + (i + 1)); //อ้างอิงไปยัง shared bufferและตั้งชื่อ
+            producers.add(p);  //เพิ่ม thread ใหม่เข้า LinkedList producers
+        }
+
+        LinkedList consumers = new LinkedList();
+        for (int i = 0; i < cCount; i++) {
+            Consumer c = new Consumer(warehouse, "C" + (i + 1));
+            consumers.add(c);  //เก็บ thread ลง LinkedList consumers
+        }
+
+        // Start threads ผลิตสินค้าเข้าคลังแบบ concurrent
+        for (Object obj : producers) {  //object ใน LinkedList
+            ((Thread) obj).start(); //เริ่ม thread ให้ run
+        }
+
+        // Start ดึงสินค้าออกจากคลังแบบ concurrent
+        for (Object obj : consumers) {  //object ใน LinkedList
+            ((Thread) obj).start();  //เริ่ม thread ให้ run
+        }
+    }
+}
+
+
+/*public class warehousesystem {
+    public static void main(String[] args) {
+        // Shared Memory (Object เดียวใน Heap)
+        Warehouse warehouse = new Warehouse();
+        // ---------- Producers ----------
+        Thread p1 = new Thread(() -> {  //สร้างthreadใหม่/ผลิต 10 ชิ้น/หน่วง0.4
+            produceJob(warehouse, 10, 400);
+        }, "P1");
+        Thread p2 = new Thread(() -> {
+            produceJob(warehouse, 10, 500);
+        }, "P2");
+        Thread p3 = new Thread(() -> {
+            produceJob(warehouse, 10, 600); 
+        }, "P3");
+
+        // ---------- Consumers ----------
+        Thread c1 = new Thread(() -> { //c1 ดึงสินค้า 6 ครั้ง/หน่วง0.7
+            consumeJob(warehouse, 6, 700);
+        }, "C1");
+        Thread c2 = new Thread(() -> {
+            consumeJob(warehouse, 6, 800);
+        }, "C2");
+        Thread c3 = new Thread(() -> {
+            consumeJob(warehouse, 6, 900);
+        }, "C3");
+        Thread c4 = new Thread(() -> {
+            consumeJob(warehouse, 6, 1000);
+        }, "C4");
+        Thread c5 = new Thread(() -> {
+            consumeJob(warehouse, 6, 1100);
+        }, "C5");
+
+        // Start all threads
+        p1.start(); 
+        p2.start(); 
+        p3.start();
+        c1.start(); 
+        c2.start(); 
+        c3.start();      
+        c4.start(); 
+        c5.start();
+    }
+
+    // ---------- Helper methods ----------
+    private static void produceJob(Warehouse w, int times, int delay) {
+        for (int i = 0; i < times; i++) { //ทำซ้ำตามจำนวนครั้งที่กำหนด
+            w.produce();  //เรียกเมธอดผลิตสินค้า
+            try {
+                Thread.sleep(delay);  
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static void consumeJob(Warehouse w, int times, int delay) {
+        for (int i = 0; i < times; i++) {  //ดึงสินค้าออกจากคลัง
+            w.consume();
+            try {
+                Thread.sleep(delay);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+}*/
+
