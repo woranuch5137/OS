@@ -1,0 +1,246 @@
+import javax.swing.*;    //GUI (JFrame, JTextField, JLabel ฯลฯ)
+import javax.swing.event.DocumentEvent;  //ตรวจการพิมพ์ทีละตัว
+import javax.swing.event.DocumentListener; //ตรวจการพิมพ์แบบ real-time
+import java.awt.*;  //Layout, Font
+import java.util.ArrayList; //เก็บคำในdic
+import java.util.Arrays;
+import java.util.List;
+
+public class RealTime2 {
+
+    //Dictionary เก็บคำทั้งหมด ใช้ list
+    private static List<String> wordList = new ArrayList<>(Arrays.asList("hello", "world", "java", "thread", "example"));
+    //เป็น static เพราะหลายส่วนต้องใช้ร่วมกัน
+    private static JTextField textField;
+    private static JTextArea dictionaryArea;
+    private static JLabel totalLabel;
+    private static JLabel matchLabel;
+
+    // ใช้ร่วมกับ Thread
+    private static volatile String inputText = ""; //Thread เห็นค่าที่อัปเดตล่าสุดเสมอ
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(RealTime2::createGUI); //GUI สร้าง Event Dispatch Thread (EDT)
+    }
+
+    private static void createGUI() {
+        //สร้างหน้าต่างหลัก
+        JFrame frame = new JFrame("Real-Time Dictionary");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        Font font = new Font("Segoe UI", Font.PLAIN, 14);
+        
+        JPanel panel = new JPanel(new GridBagLayout());  //จัดวางยืดหยุ่น
+        panel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(8, 8, 8, 8);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        //Components
+        JLabel inputLabel = new JLabel("Enter text:"); //พิมพ์เพื่อตรวจ match
+        textField = new JTextField(20); //ช่องพิม
+
+        JLabel newWordLabel = new JLabel("Enter new word:");  //เพิ่มคำ
+        JTextField newWordField = new JTextField(20); //ช่องพิม
+
+        
+
+        dictionaryArea = new JTextArea(6, 20);  //แสดงคำทั้งหมด
+        dictionaryArea.setEditable(false);  
+        dictionaryArea.setFont(font);  
+        totalLabel = new JLabel();  ///จำนวนคำ
+        matchLabel = new JLabel("Match Found: -");  //แสดงผลmatch
+        matchLabel.setForeground(new Color(0, 128, 0));
+
+        updateDictionary();
+
+        //Layout
+        gbc.gridx = 0; //คอละมน์
+        gbc.gridy = 0; //แถว
+        panel.add(inputLabel, gbc); //Row 0 : Enter text
+        
+        gbc.gridx = 1;
+        panel.add(textField, gbc);
+        // Row 1 : Add new word
+        gbc.gridx = 0; 
+        gbc.gridy = 1;
+        panel.add(newWordLabel, gbc); 
+        
+        gbc.gridx = 1;
+        panel.add(newWordField, gbc); 
+        
+        // Row 3 : Dictionary area
+        /*gbc.gridx = 1;
+        gbc.gridy = 3;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.weightx = 1.0;
+        gbc.weighty = 1.0;
+        panel.add(new JScrollPane(dictionaryArea), gbc);*/
+        
+        // Row 4 : Total words
+        gbc.gridx = 1;
+        gbc.gridy = 4;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weighty = 0;
+        panel.add(totalLabel, gbc);
+        // Row 5 : Match found
+        gbc.gridx = 1;
+        gbc.gridy = 5;
+        panel.add(matchLabel, gbc);
+
+        frame.add(panel);  //ใส่ panel ลงใน JFrame
+        frame.pack();  //ปรับขนาดหน้าต่างให้พอดีกับของข้างใน
+        frame.setLocationRelativeTo(null);  //เปิดกลางจอ
+        frame.setVisible(true);  //แสดงหน้าต่าง
+
+        //เพิ่มคำ (Enter ครั้งเดียว)
+        newWordField.addActionListener(e -> {
+            String newWord = newWordField.getText().trim().toLowerCase();  //ทำงานเมื่อกด Enter เท่านั้น
+            if (!newWord.isEmpty() && !wordList.contains(newWord)) { //ไม่รับคำซ้ำ
+                wordList.add(newWord); //ป้องกันคำซ้ำ
+                System.out.println("New word added: " + newWord); //เพิ่มคำ
+                updateDictionary(); //อัพเดท GUI+Console
+            }
+            newWordField.setText(""); //ล้างช่อง input หลังเพิ่มเสร็จ
+        });
+
+
+        //รับ input 
+        textField.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) {
+                inputText = textField.getText().toLowerCase().trim();
+                System.out.println(inputText); // แสดงทีละตัว
+
+                // ถ้าลงท้ายด้วย - ให้ลบคำ 
+                if (inputText.endsWith("-")) {
+                    String wordToDelete =
+                            inputText.substring(0, inputText.length() - 1);
+                    
+                    if (wordList.contains(wordToDelete)) {
+                        wordList.remove(wordToDelete);
+
+                        SwingUtilities.invokeLater(() -> {
+                            updateDictionary();
+                            matchLabel.setText("Deleted: " + wordToDelete);
+                            textField.setText("");
+                        });
+                    } else {
+                        SwingUtilities.invokeLater(() -> {
+                            matchLabel.setText("Not found: " + wordToDelete);
+                            textField.setText("");
+                        });
+                    }
+
+                    inputText = "";
+                    return;
+                }
+                //ถ้าลงท้ายด้วย + ให้เพิ่มคำ 
+                if (inputText.endsWith("+")) {
+                     String wordToAdd = inputText.substring(0, inputText.length() - 1);
+                     
+                    if (!wordToAdd.isEmpty() && !wordList.contains(wordToAdd)) {
+                        wordList.add(wordToAdd);
+
+                    SwingUtilities.invokeLater(() -> {
+                        updateDictionary();
+                        matchLabel.setText("Added: " + wordToAdd);
+                        textField.setText("");
+                    });
+                    } else {
+                        SwingUtilities.invokeLater(() -> {
+                            matchLabel.setText(wordToAdd);
+                            textField.setText("");
+                        });
+                    }
+
+                    inputText = "";
+                    return;
+                }
+            }
+
+            public void removeUpdate(DocumentEvent e) {
+                inputText = textField.getText().toLowerCase().trim();
+            }
+
+            public void changedUpdate(DocumentEvent e) {}
+        });
+
+        // เริ่ม Thread
+        new MatchThread().start();
+    }   
+
+    //Thread ตรวจ match
+    static class MatchThread extends Thread {
+        private boolean printed = false;
+        public void run() {
+            
+            while (true) { //ทำงานตตลอด
+
+            //ไม่เช็คตอนเพิ่ม/ลบ หรือ input ว่าง
+            if (textField.getText().trim().isEmpty() ||
+                inputText.endsWith("+") ||
+                inputText.endsWith("-")) {
+
+                printed = false;
+                sleepThread();
+                continue;
+            }
+
+            boolean found = false; //เจอมั้ย
+
+            for (String word : wordList) {  //วนเช็ค
+                if (inputText.equals(word)) {  //เทียบคำ
+                    found = true; //เจอ
+
+                    if (!printed) {   //ยังไม่เคยแสดงผล
+                        printed = true;  //กันเเสดงซ้ำ
+                        System.out.println("Match Found: " + word);
+                        SwingUtilities.invokeLater(() ->  //อัปเดต GUI
+                            matchLabel.setText("Match Found: " + word)
+                        );
+                    }
+                    break;
+                }
+            }
+
+            //ไม่พบคำ
+            if (!found) {
+                printed = false;  //รีเซ็ตสถานะ
+                SwingUtilities.invokeLater(() ->
+                    matchLabel.setText("Match Found: -")  //แสดงคำ
+                );
+            }
+
+            sleepThread();  //พัก thread
+        }
+    }
+
+    private void sleepThread() {
+        try {
+            Thread.sleep(200);  // พัก200/รอบ
+        } catch (InterruptedException e) {
+            interrupt();
+        }
+    }
+}
+
+    //แสดงค่าใน GUI
+    private static void updateDictionary() {
+        dictionaryArea.setText("");
+        /*int i = 1;
+        for (String word : wordList) {
+            dictionaryArea.append(i++ + ". " + word + "\n");
+        }*/
+        for (String word : wordList) {
+            dictionaryArea.append("• " + word + "\n");  //แสดงค่าใน GUI
+        }
+        //แสดงจำนวนคำ
+        totalLabel.setText("Total words: " + wordList.size());
+
+        // แสดงใน Output (Console) 
+        
+        System.out.println("Total words: " + wordList.size());
+        System.out.println("Dictionary: " + wordList);
+    }
+}
