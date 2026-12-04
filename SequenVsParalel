@@ -1,0 +1,38 @@
+public class SequenvsParalel {
+
+    public static void main(String[] args) {
+
+        int[] sizes = {100000000};  //กำหนดขนาดข้อมูลที่ใช้ทดสอบหลายระดับ
+
+        // แสดงจำนวน CPU Core (ให้เห็นว่าเครื่องรองรับการทำงานแบบ Parallel ได้กี่เธรด)
+        int cores = Runtime.getRuntime().availableProcessors(); //ตรวจสอบจำนวน CPU Core ของเครื่อง
+        System.out.println("CPU Cores = " + cores);  //แสดงจำนวน Core
+        System.out.println("----------------------------------");
+
+        for (int N : sizes) { //วนลูปทดสอบตามแต่ละขนาดข้อมูล
+            for (int round = 1; round <= 5; round++) {
+            System.out.println("Data Size = " + N);   //แสดงขนาดข้อมูลที่กำลังทดสอบอยู่ในรอบนั้น
+            
+            
+            //Warm-up
+            for (int i = 0; i < 3; i++) {
+                Sequential.runSequential(N);  //ไม่ได้เก็บค่าที่คืนมา
+                Parallel.runTaskParallel(N);  //รันเฉย ๆ ไม่เก็บเวลา
+                Parallel.runDataParallel(N);  //รันเฉย ๆ ไม่เก็บค่า
+            }
+
+            // เรียกทดสอบแต่ละแบบ
+            long seqTime  = Sequential.runSequential(N);  //Sequential(เธรดเดียว)และเก็บเวลา
+            long statTime = Sequential.runTaskSequentialStat(N);   // เส้นใหม่
+            long taskTime = Parallel.runTaskParallel(N);  //Task Parallel แยกงานเป็นหลายเธรด (min, max, sum)
+            long dataTime = Parallel.runDataParallel(N);  //Data Parallelism แบ่งข้อมูลตามจำนวน CPU Core แล้วประมวลผลพร้อมกัน
+            //หน่วยเป็นmicroseconds (µs)
+            System.out.println("Sequential Time    : " + seqTime + " µs");  //แสดงเวลาการทำงานแบบ Sequential
+            System.out.println("Task Sequential(Stat)   : " + statTime + " µs");
+            System.out.println("Task Parallel Time : " + taskTime + " µs"); //แสดงเวลา Task Parallelism เพื่อเปรียบเทียบกับแบบ Sequential
+            System.out.println("Data Parallel Time : " + dataTime + " µs"); //แสดงเวลา Data Parallelismใช้ดูผลของการแบ่งข้อมูลและใช้หลาย Core
+            System.out.println("----------------------------------");
+        }
+    }
+    }
+}
