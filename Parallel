@@ -1,0 +1,99 @@
+import java.util.*;
+import java.util.concurrent.*;
+
+public class Parallel {
+    // สร้างข้อมูล
+    static int[] createData(int N) {  //สร้างข้อมูลตัวเลขแบบสุ่มจำนวน N ค่าเป็น static เรียกใช้ได้ไม่ต้องสร้างอ็อบเจกต์
+        int[] data = new int[N];  //ขนาดเท่ากับจำนวนข้อมูลที่ต้องการ
+        Random rand = new Random();  //สุ่มตัวเลข
+        for (int i = 0; i < N; i++) {  //วนสร้างข้อมูลให้ครบตามจำนวน N
+            data[i] = rand.nextInt(1000);  //สุ่มตัวเลขช่วง 0 – 999เก็บไว้ใน array ตำแหน่งที่ i
+        }
+        return data; //ส่งข้อมูลที่สร้างเสร็จกลับไป
+    }
+    // Task Parallelism แยกงานเป็นหลายเธรด (min, max, mean, average)
+    public static long runTaskParallel(int N) {
+        int[] data = createData(N);  //สร้างข้อมูลตามขนาด N
+        // ใช้ Thread Pool (แนวคิดจากโค้ดตัวอย่าง)
+        ExecutorService executor = Executors.newFixedThreadPool(4);  //สร้าง Thread Pool ขนาด 4 เธรด
+        long start = System.nanoTime();  //เริ่มจับเวลาของการประมวลผล
+        executor.submit(() -> {  //เธรด1 หาค่าน้อยที่สุด (min) ของข้อมูล
+            int min = data[0];  //กำหนดค่าเริ่มต้นของ min
+            for (int x : data) {  //วนดูข้อมูลทุกตัว
+                if (x < min) min = x;  //หาค่าน้อยที่สุด
+            }
+        });
+
+        executor.submit(() -> {  //เธรด2 หาค่ามากที่สุด (max)
+            int max = data[0];  //กำหนดค่าเริ่มต้นของ max
+            for (int x : data) {
+                if (x > max) max = x; //หาค่ามากที่สุด
+            }
+        });
+
+        executor.submit(() -> {  //เธรด3 คำนวณผลรวมของข้อมูลทั้งหมด (sum)
+            long sum = 0;  //เก็บผลรวม
+            for (int x : data) {
+                sum += x;  //คำนวณผลรวม
+            } 
+        });
+        
+        executor.submit(() -> { ////เธรด4 หาค่าเฉลี่ย (average)
+            long sum = 0;  //ค่าเริ่มต้น = 0
+            for (int x : data) {  //อ่านค่าทุกตัวใน array data
+                sum += x;  //ค่า x ไปบวกเพิ่มใน sum
+            }
+            double mean = (double) sum / data.length;  //หาค่าเฉลี่ย(ใช้ doubleเพื่อเก็บทศนิยม) ผลรวม/จน.ข้อมูล
+            double average = mean;  ///Mean กับ Average คือค่าเดียวกัน
+        });
+        
+        executor.shutdown();  //ไม่รับงานใหม่ รอให้งานเดิมเสร็จ
+        
+        try {  //รอให้ทุกเธรดทำงานเสร็จ ให้การวัดเวลาแม่นยำ
+            executor.awaitTermination(1, TimeUnit.MINUTES);  
+        } catch (InterruptedException e) {
+        }
+
+        long end = System.nanoTime();  //บันทึกเวลาสิ้นสุดการประมวลผล
+        return (end - start) / 1000;  //คืนค่าเวลา (microseconds)แปลงจาก nano เป็น micro
+    }
+
+    // Data Parallelism แบ่งข้อมูลตามจำนวน CPU Core แล้ว sort พร้อมกัน
+    public static long runDataParallel(int N) {
+
+        int[] data = createData(N);  //สร้างข้อมูลตามขนาด N
+        int cores = Runtime.getRuntime().availableProcessors();  //ตรวจสอบจำนวน CPU Core ใช้กำหนดจำนวนเธรด
+        
+        ExecutorService executor = Executors.newFixedThreadPool(cores);  //สร้าง Thread Pool ตามจำนวน Core ของ CPU
+
+        int chunkSize = N / cores;  //คำนวณขนาดข้อมูลต่อเธรด
+
+        long start = System.nanoTime();  //เริ่มจับเวลา
+
+        for (int i = 0; i < cores; i++) {  //วนลูปสร้างงานตามจำนวน Core
+            int startIndex = i * chunkSize;  //ตำแหน่งเริ่มต้นของข้อมูล
+            int endIndex;   //สิ้นสุด
+
+            if (i == cores - 1) {  //ถ้าเป็นเธรดสุดท้าย
+                endIndex = N;  //รับข้อมูลที่เหลือทั้งหมด
+            } else {
+                endIndex = (i + 1) * chunkSize;  //กำหนดขอบเขตข้อมูลของแต่ละเธรด
+            }
+
+            executor.submit(() -> {  //ส่งงานให้เธรด
+                Arrays.sort(data, startIndex, endIndex);  //เรียงข้อมูลเฉพาะช่วงที่ได้รับ
+            });
+        }
+
+        executor.shutdown();  //ไม่รับงานใหม่
+        try {  //รอให้ทุกเธรดทำงานเสร็จ
+            executor.awaitTermination(1, TimeUnit.MINUTES);
+        } catch (InterruptedException e) {
+        }
+         // merge sort ทั้ง array อีกครั้ง
+        Arrays.sort(data);
+
+        long end = System.nanoTime();  //หยุดจับเวลา
+        return (end - start) / 1000;  //คืนค่าเวลา
+    }
+}
