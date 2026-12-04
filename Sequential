@@ -1,0 +1,59 @@
+import java.util.*;
+
+public class Sequential {
+
+    // สร้างข้อมูลตัวเลขแบบสุ่ม
+    static int[] createData(int N) { //เรียกใช้ได้โดยไม่ต้องสร้างอ็อบเจกต์ รับค่า N เพื่อกำหนดขนาดข้อมูล
+        int[] data = new int[N];     //สร้าง data มีขนาดเท่ากับ N ตัว
+        Random rand = new Random();  //สุ่มตัวเลข
+        for (int i = 0; i < N; i++) {  //วนครบตามจำนวนข้อมูล
+            data[i] = rand.nextInt(1000);  //สุ่มเลข 0–999 เก็บลง array ตำแหน่งที่ i ของ array
+        }
+        return data;  //จบการสร้างข้อมูลและส่งกลับ
+    }
+    // ประมวลผลแบบเธรดเดียว
+    public static long runSequential(int N) {  //คืนค่าเป็น long คือเวลาที่ใช้ในการประมวลผล
+        int[] data = createData(N);  //สร้างข้อมูลตามขนาด N
+        long start = System.nanoTime(); //เริ่มจับเวลาของการประมวลผลใช้ nanoTime() เพื่อความแม่นยำสูง
+
+        Arrays.sort(data); //เรียงข้อมูลทั้งหมดด้วยเธรดเดียว
+        // คำนวณค่า min, max และ sum
+        int min = data[0];  //กำหนดค่าต่ำสุด ใช้ค่าตัวแรกของ array
+        int max = data[data.length - 1];  //กำหนดค่าสูงสุดใ ช้ค่าตัวสุดท้ายของ array (หลังจากเรียงแล้ว)
+        long sum = 0; //sum เก็บผลรวมของข้อมูลทั้งหมด
+
+        for (int x : data) {  //ใช้ enhanced for loop วนอ่านค่าทุกตัวใน array
+            sum += x;  //นำค่าของแต่ละตัวมาบวกสะสมใน sum
+        }
+        
+        double mean = (double) sum / data.length;  //คำนวณ ค่าเฉลี่ย (Mean)ผลรวมทั้งหมด/จน.ข้อมูล
+        double average = mean;  //Mean = Average
+        
+        long end = System.nanoTime();  //จบการคำนวณและหยุดจับเวลา
+
+        // คืนค่าเวลาเป็น microseconds
+        return (end - start) / 1000;  //คำนวณเวลาที่ใช้ทั้งหมด end - start = เวลาเป็น nanoseconds/1000 แปลงเป็น microseconds (µs)ส่งค่ากลับไปให้ไฟล์หลัก
+    }
+    public static long runTaskSequentialStat(int N) {
+
+    int[] data = createData(N);  // สร้างข้อมูลตามขนาด N
+
+    long start = System.nanoTime();
+
+    int min = data[0];
+    int max = data[0];
+    long sum = 0;
+
+    for (int x : data) {
+        if (x < min) min = x;
+        if (x > max) max = x;
+        sum += x;
+    }
+
+    double mean = (double) sum / data.length;
+
+    long end = System.nanoTime();
+
+    return (end - start) / 1000; // แปลงเป็น microseconds
+}
+}
